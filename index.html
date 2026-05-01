@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>连续围棋 - 开放大世界</title>
+    <style>
+        :root {
+            --bg: #0f0f1a; --panel: #1a1a2e; --gold: #f0c040;
+            --purple: #a855f7; --text: #e0e0e0; --sub: #a0a0a0; --border: #2a2a4a;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #0f0f1a, #1a1a2e);
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            min-height: 100vh;
+        }
+        #lobby {
+            display: flex; align-items: center; justify-content: center;
+            min-height: 100vh; position: relative; overflow: hidden;
+        }
+        .particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+        .particle {
+            position: absolute; border-radius: 50%;
+            animation: float linear infinite; opacity: 0.3;
+        }
+        @keyframes float {
+            0% { transform: translateY(100vh) scale(0); opacity: 0; }
+            10% { opacity: 0.5; } 90% { opacity: 0.5; }
+            100% { transform: translateY(-100px) scale(1.5); opacity: 0; }
+        }
+        .lobby-panel {
+            position: relative; z-index: 1;
+            background: var(--panel); border: 2px solid var(--border);
+            border-radius: 24px; padding: 50px 40px; width: 440px; text-align: center;
+        }
+        .logo { font-size: 60px; margin-bottom: 10px; }
+        .title { font-size: 30px; font-weight: 700; margin-bottom: 4px; }
+        .title .g { color: var(--gold); } .title .p { color: var(--purple); }
+        .subtitle { font-size: 13px; color: var(--sub); letter-spacing: 3px; margin-bottom: 24px; }
+        input {
+            width: 100%; padding: 14px; background: #0d0d20; border: 2px solid var(--border);
+            border-radius: 12px; color: var(--text); font-size: 16px; text-align: center;
+            letter-spacing: 3px; outline: none; margin-bottom: 16px; transition: border 0.3s;
+        }
+        input:focus { border-color: var(--purple); }
+        .btn-row { display: flex; gap: 10px; margin-bottom: 8px; }
+        .btn {
+            flex: 1; padding: 14px; border: none; border-radius: 12px;
+            font-size: 14px; font-weight: 600; cursor: pointer; letter-spacing: 1px; transition: all 0.2s;
+        }
+        .btn-create { background: linear-gradient(135deg, var(--gold), #d4a020); color: #1a1a2e; }
+        .btn-join { background: linear-gradient(135deg, var(--purple), #7c3aed); color: #fff; }
+        .btn-watch { width: 100%; background: #1e2a3a; color: var(--text); border: 1px solid var(--border); margin-bottom: 6px; }
+        .btn-local { width: 100%; background: transparent; color: var(--sub); border: 1px dashed var(--border); }
+        .btn:hover { transform: translateY(-2px); }
+        .divider {
+            display: flex; align-items: center; gap: 12px;
+            margin: 14px 0; color: #444; font-size: 11px; letter-spacing: 2px;
+        }
+        .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+        #game-room {
+            display: none; align-items: center; justify-content: center;
+            min-height: 100vh; padding: 20px; gap: 20px; flex-wrap: wrap;
+        }
+        canvas {
+            border: 2px solid var(--border); border-radius: 12px;
+            background: #deb887; cursor: crosshair;
+        }
+        .side-panel {
+            background: var(--panel); border: 2px solid var(--border);
+            border-radius: 16px; padding: 24px; width: 240px;
+            display: flex; flex-direction: column; gap: 12px; text-align: center;
+        }
+        .timer { font-size: 28px; font-weight: 700; }
+        .timer.warn { color: #f59e0b; }
+        .timer.danger { color: #dc2626; }
+        .cd-bar { height: 8px; background: #1e2a3a; border-radius: 4px; overflow: hidden; }
+        .cd-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
+        .cd-black { background: var(--gold); }
+        .cd-white { background: var(--purple); }
+        .label { font-size: 12px; color: var(--sub); }
+        .value { font-size: 18px; font-weight: 700; }
+        .gold { color: var(--gold); } .purple { color: var(--purple); }
+        .btn-game {
+            padding: 10px; border: none; border-radius: 10px;
+            font-size: 13px; font-weight: 600; cursor: pointer; width: 100%;
+        }
+        .btn-count { background: #3b82f6; color: #fff; }
+        .btn-reset { background: #dc2626; color: #fff; }
+        .btn-back { background: transparent; color: var(--sub); border: 1px dashed var(--border); }
+        .toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            padding: 12px 24px; border-radius: 20px; font-size: 14px; font-weight: 600;
+            z-index: 100; opacity: 0; transition: opacity 0.3s;
+        }
+        .toast.show { opacity: 1; }
+        .toast-error { background: #dc2626; color: #fff; }
+        .toast-info { background: #3b82f6; color: #fff; }
+        .toast-success { background: #22c55e; color: #fff; }
+        .room-info {
+            font-size: 12px; color: var(--sub); text-align: center;
+            padding: 6px 10px; background: #0d0d20; border-radius: 12px;
+        }
+        .turn-indicator {
+            font-size: 11px; color: var(--sub); text-align: center;
+            padding: 4px 8px; background: #0d0d20; border-radius: 12px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="particles" id="particles"></div>
+    <div class="toast" id="toast"></div>
+
+    <!-- ==================== 大厅 ==================== -->
+    <div id="lobby">
+        <div class="lobby-panel">
+            <div class="logo">🌍</div>
+            <div class="title"><span class="g">连续</span><span class="p">围棋</span></div>
+            <div class="subtitle">开 放 大 世 界 · 实 时 策 略</div>
+            <input type="text" id="roomInput" placeholder="输入房间号..." maxlength="20" autocomplete="off">
+            <div class="btn-row">
+                <button class="btn btn-create" onclick="createRoom()">🏠 创建</button>
+                <button class="btn btn-join" onclick="joinRoom()">⚔️ 加入</button>
+            </div>
+            <button class="btn btn-watch" onclick="watchRoom()">👁️ 观战</button>
+            <div class="divider">或 者</div>
+            <button class="btn btn-local" onclick="localMode()">💻 本地双人对弈</button>
+            <div class="divider"></div>
+            <div style="font-size:11px;color:#555;">
+                ⏱ 15秒恢复1次落子 · 最多囤3次 · 15分钟一局
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 对战室 ==================== -->
+    <div id="game-room">
+        <canvas id="board" width="650" height="650"></canvas>
+        <div class="side-panel">
+            <div class="timer" id="timer">15:00</div>
+            <div class="room-info" id="roomInfo">房间: --</div>
+            <div>
+                <div class="label">⚫ 黑方</div>
+                <div class="value gold" id="blackStones">0 子</div>
+                <div class="cd-bar"><div class="cd-fill cd-black" id="blackCD" style="width:100%"></div></div>
+                <div style="font-size:11px;color:var(--sub);" id="blackCDText">次数: 3/3</div>
+            </div>
+            <div>
+                <div class="label">⚪ 白方</div>
+                <div class="value purple" id="whiteStones">0 子</div>
+                <div class="cd-bar"><div class="cd-fill cd-white" id="whiteCD" style="width:100%"></div></div>
+                <div style="font-size:11px;color:var(--sub);" id="whiteCDText">次数: 3/3</div>
+            </div>
+            <div>
+                <div class="label">🏆 势力目</div>
+                <div class="value" style="font-size:14px;" id="territoryDisplay">黑 -- 白 --</div>
+            </div>
+            <div class="turn-indicator" id="turnIndicator">双方随时可落子</div>
+            <button class="btn-game btn-count" onclick="pointCount()">🎯 点目</button>
+            <button class="btn-game btn-reset" onclick="resetGame()">🔄 重新开始</button>
+            <button class="btn-game btn-back" onclick="backToLobby()">🏠 返回大厅</button>
+        </div>
+    </div>
+
+    <script>
+    // ==================== 粒子背景 ====================
+    (function(){
+        const c=document.getElementById('particles');
+        const colors=['#f0c040','#a855f7','#3b82f6','#22c55e','#ffffff'];
+        for(let i=0;i<35;i++){
+            const d=document.createElement('div');
+            d.className='particle';
+            const s=Math.random()*4+2;
+            d.style.cssText=`width:${s}px;height:${s}px;left:${Math.random()*100}%;background:${colors[Math.floor(Math.random()*colors.length)]};animation-duration:${Math.random()*12+8}s;animation-delay:${Math.random()*10}s;`;
+            c.appendChild(d);
+        }
+    })();
+
+    // ==================== Toast ====================
+    function toast(msg,type){
+        const t=document.getElementById('toast');
+        t.textContent=msg;
+        t.className='toast toast-'+(type||'info')+' show';
+        clearTimeout(t._t);
+        t._t=setTimeout(()=>t.classList.remove('show'),2000);
+    }
+
+    // ==================== 页面切换 ====================
+    let currentRoom='local',myColor='black',isWatch=false;
+    function goToGame(room,role){
+        document.getElementById('lobby').style.display='none';
+        document.getElementById('game-room').style.display='flex';
+        currentRoom=room;
+        myColor=(role==='white')?'white':'black';
+        isWatch=(role==='watch');
+        document.getElementById('roomInfo').textContent='房间: '+room+(isWatch?' (观战)':'');
+        document.getElementById('turnIndicator').textContent=isWatch?'👁️ 观战模式 - 不能落子':(role==='black'?'⚫ 你执黑':'⚪ 你执白');
+        resetGame();
+    }
+    function backToLobby(){
+        document.getElementById('game-room').style.display='none';
+        document.getElementById('lobby').style.display='flex';
+    }
+    function createRoom(){
+        const r=document.getElementById('roomInput').value.trim();
+        if(!r){toast('⚠️ 请输入房间号','error');return;}
+        goToGame(r,'black');
+        toast('✅ 房间 '+r+' 创建成功！','success');
+    }
+    function joinRoom(){
+        const r=document.getElementById('roomInput').value.trim();
+        if(!r){toast('⚠️ 请输入房间号','error');return;}
+        goToGame(r,'white');
+        toast('✅ 加入房间 '+r,'success');
+    }
+    function watchRoom(){
+        const r=document.getElementById('roomInput').value.trim();
+        if(!r){toast('⚠️ 请输入房间号','error');return;}
+        goToGame(r,'watch');
+        toast('👁️ 正在观战房间 '+r,'info');
+    }
+    function localMode(){goToGame('local','black');toast('💻 本地双人对弈模式','info');}
+    document.addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom();});
+    document.getElementById('roomInput').focus();
+
+    // ==================== 游戏引擎 ====================
+    const W=13,H=13,R=.4,D=2*R,SQRT3_D=Math.sqrt(3)*D,EPS=1e-9,GRID_SP=R/4,CD_SEC=15,MAX_CHG=3,GAME_TIME=15*60;
+
+    const game={
+        stones:[],moveCounts:{black:0,white:0},charges:{black:MAX_CHG,white:MAX_CHG},
+        cdProgress:{black:1,white:1},startTime:Date.now(),ended:false,
+
+        dist(p,q){return Math.hypot(p.x-q.x,p.y-q.y);},
+        inBoard(x,y){return x>=0&&x<=W&&y>=0&&y<=H;},
+        tick(dt){
+            for(let c of['black','white']){
+                if(this.charges[c]<MAX_CHG){
+                    this.cdProgress[c]+=dt/CD_SEC;
+                    if(this.cdProgress[c]>=1){
+                        this.cdProgress[c]-=1;
+                        this.charges[c]=Math.min(this.charges[c]+1,MAX_CHG);
+                    }
+                }else this.cdProgress[c]=1;
+            }
+        },
+        remain(){return Math.max(0,GAME_TIME-(Date.now()-this.startTime)/1000);},
+        over(){return this.remain()<=0||this.ended;},
+        neighbors(idx,stones,md){
+            const s=stones[idx],r=[];
+            for(let i=0;i<stones.length;i++){
+                if(i===idx)continue;
+                if(stones[i].color===s.color&&this.dist({x:s.x,y:s.y},{x:stones[i].x,y:stones[i].y})<md-EPS)r.push(i);
+            }
+            return r;
+        },
+        group(idx,stones){
+            const v=new Set([idx]),q=[idx];
+            while(q.length){const u=q.shift();for(const n of this.neighbors(u,stones,SQRT3_D)){if(!v.has(n)){v.add(n);q.push(n);}}}
+            return v;
+        },
+        sample(cx,cy){
+            const p=[];
+            for(let i=1;i<=3;i++){
+                const rad=D+(SQRT3_D-D)*i/4;
+                for(let j=0;j<16;j++){
+                    const th=2*Math.PI*j/16,x=cx+rad*Math.cos(th),y=cy+rad*Math.sin(th);
+                    if(this.inBoard(x,y))p.push({x,y});
+                }
+            }
+            return p;
+        },
+        libs(gidxs,stones){
+            for(const i of gidxs){
+                const s=stones[i];
+                for(const p of this.sample(s.x,s.y)){
+                    if(stones.every(o=>this.dist(p,{x:o.x,y:o.y})>=D-EPS))return true;
+                }
+            }
+            return false;
+        },
+        groups(stones,color){
+            const v=new Set(),g=[];
+            for(let i=0;i<stones.length;i++){
+                if(stones[i].color===color&&!v.has(i)){
+                    const gr=this.group(i,stones);
+                    gr.forEach(x=>v.add(x));g.push(gr);
+                }
+            }
+            return g;
+        },
+        legal(x,y,color){
+            if(!this.inBoard(x,y))return false;
+            if(this.stones.some(s=>this.dist({x,y},{x:s.x,y:s.y})<D-EPS))return false;
+            const temp=[...this.stones,{x,y,color,moveNum:-1}];
+            let ni=temp.length-1;
+            const opp=color==='black'?'white':'black';
+            const gs=this.groups(temp,opp);
+            const rem=new Set();
+            for(const g of gs){if(!this.libs(g,temp))g.forEach(v=>rem.add(v));}
+            let t2=temp;
+            if(rem.size>0){
+                t2=temp.filter((_,i)=>!rem.has(i));
+                const f=t2.findIndex(s=>s.x===x&&s.y===y&&s.color===color);
+                if(f===-1)return false;
+                ni=f;
+            }else ni=t2.length-1;
+            return this.libs(this.group(ni,t2),t2);
+        },
+        place(x,y,color){
+            if(!this.legal(x,y,color))return false;
+            if(this.charges[color]<=0)return false;
+            this.charges[color]--;
+            if(this.charges[color]<MAX_CHG)this.cdProgress[color]=0;
+            this.moveCounts[color]++;
+            this.stones.push({x,y,color,moveNum:this.moveCounts[color]});
+            const opp=color==='black'?'white':'black';
+            const gs=this.groups(this.stones,opp);
+            const rem=new Set();
+            for(const g of gs){if(!this.libs(g,this.stones))g.forEach(v=>rem.add(v));}
+            if(rem.size>0)this.stones=this.stones.filter((_,i)=>!rem.has(i));
+            return true;
+        },
+        edges(color){
+            const same=this.stones.filter(s=>s.color===color),e=[];
+            for(let i=0;i<same.length;i++)for(let j=i+1;j<same.length;j++)if(this.dist({x:same[i].x,y:same[i].y},{x:same[j].x,y:same[j].y})<SQRT3_D-EPS)e.push([same[i],same[j]]);
+            return e;
+        },
+        territory(){
+            const sp=GRID_SP,cols=Math.floor(W/sp)+1,rows=Math.floor(H/sp)+1;
+            const bp=[],wp=[];let ba=0,wa=0;
+            for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+                const wx=(c+.5)*sp,wy=(r+.5)*sp;
+                if(!this.inBoard(wx,wy))continue;
+                const close=[];
+                for(const s of this.stones){
+                    const d=this.dist({x:wx,y:wy},{x:s.x,y:s.y});
+                    if(d<D-EPS)close.push({d,color:s.color});
+                }
+                if(close.length>0){
+                    const md=Math.min(...close.map(cs=>cs.d));
+                    const best=[...new Set(close.filter(cs=>cs.d===md).map(cs=>cs.color))];
+                    if(best.length===1){
+                        if(best[0]==='black'){ba+=sp*sp;bp.push({x:wx,y:wy});}
+                        else{wa+=sp*sp;wp.push({x:wx,y:wy});}
+                    }
+                    continue;
+                }
+                let bi=0,wi=0;
+                for(const s of this.stones){
+                    const d=this.dist({x:wx,y:wy},{x:s.x,y:s.y});
+                    let w=0;
+                    if(d<SQRT3_D)w=1;
+                    else if(d<2.5*D)w=Math.max(0,1-(d-SQRT3_D)/(2.5*D-SQRT3_D));
+                    if(s.color==='black')bi+=w;else wi+=w;
+                }
+                const ed=Math.min(wx,W-wx,wy,H-wy);
+                if(ed<D&&this.stones.length>0){
+                    let cl=this.stones[0],md2=this.dist({x:wx,y:wy},{x:cl.x,y:cl.y});
+                    for(const s of this.stones){const d2=this.dist({x:wx,y:wy},{x:s.x,y:s.y});if(d2<md2){md2=d2;cl=s;}}
+                    if(cl.color==='black')bi+=.5;else wi+=.5;
+                }
+                const tot=bi+wi;if(tot===0)continue;
+                const ratio=bi/tot;
+                if(ratio>.7){ba+=sp*sp;bp.push({x:wx,y:wy});}
+                else if(ratio<.3){wa+=sp*sp;wp.push({x:wx,y:wy});}
+            }
+            return{blackArea:ba,whiteArea:wa,blackPts:bp,whitePts:wp};
+        }
+    };
+
+    // ==================== Canvas 渲染 ====================
+    const canvas=document.getElementById('board'),ctx=canvas.getContext('2d');
+    const MARGIN=30,SCALE_X=(650-2*MARGIN)/W,SCALE_Y=(650-2*MARGIN)/H;
+    function toSc(x,y){return{sx:MARGIN+x*SCALE_X,sy:MARGIN+y*SCALE_Y};}
+    function toBd(sx,sy){return{x:(sx-MARGIN)/SCALE_X,y:(sy-MARGIN)/SCALE_Y};}
+    let hover=null,gameOverFlag=false;
+
+    function drawGrid(){
+        ctx.strokeStyle='#999';ctx.lineWidth=.5;ctx.setLineDash([1,3]);
+        for(let i=0;i<=W;i++){const x=MARGIN+i*SCALE_X;ctx.beginPath();ctx.moveTo(x,MARGIN);ctx.lineTo(x,650-MARGIN);ctx.stroke();}
+        for(let i=0;i<=H;i++){const y=MARGIN+i*SCALE_Y;ctx.beginPath();ctx.moveTo(MARGIN,y);ctx.lineTo(650-MARGIN,y);ctx.stroke();}
+        ctx.setLineDash([]);
+        for(const[sx,sy]of[[4,4],[4,W-4],[H-4,4],[H-4,W-4]]){
+            const p=toSc(sx,sy);ctx.fillStyle='black';ctx.beginPath();ctx.arc(p.sx,p.sy,3,0,Math.PI*2);ctx.fill();
+        }
+    }
+    function drawStones(){
+        for(const s of game.stones){
+            const p=toSc(s.x,s.y),r=R*SCALE_X;
+            ctx.beginPath();ctx.arc(p.sx,p.sy,r,0,Math.PI*2);
+            ctx.fillStyle=s.color==='black'?'black':'white';ctx.fill();
+            ctx.strokeStyle=s.color==='black'?'white':'black';ctx.lineWidth=1.5;ctx.stroke();
+            ctx.fillStyle=s.color==='black'?'white':'black';ctx.font=`${r*.8}px Arial`;
+            ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s.moveNum,p.sx,p.sy);
+        }
+    }
+    function drawConnections(){
+        const edges=[];
+        for(const c of['black','white'])for(const e of game.edges(c))edges.push({p1:e[0],p2:e[1],color:c});
+        for(const e of edges){
+            const p1=toSc(e.p1.x,e.p1.y),p2=toSc(e.p2.x,e.p2.y);
+            ctx.beginPath();ctx.moveTo(p1.sx,p1.sy);ctx.lineTo(p2.sx,p2.sy);
+            ctx.strokeStyle=e.color==='black'?'#FFD700':'#9B30FF';ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke();
+        }
+    }
+    function drawTerritory(){
+        const t=game.territory(),half=GRID_SP*SCALE_X/1.8;
+        ctx.globalAlpha=.35;
+        ctx.fillStyle='#222';for(const p of t.blackPts){const s=toSc(p.x,p.y);ctx.fillRect(s.sx-half,s.sy-half,half*2,half*2);}
+        ctx.fillStyle='#ddd';for(const p of t.whitePts){const s=toSc(p.x,p.y);ctx.fillRect(s.sx-half,s.sy-half,half*2,half*2);}
+        ctx.globalAlpha=1;
+    }
+    function drawHover(){
+        if(!hover||isWatch||gameOverFlag||game.over())return;
+        const b=toBd(hover.mx,hover.my);if(!game.inBoard(b.x,b.y))return;
+        const s=toSc(b.x,b.y),r=R*SCALE_X;
+        const legal=game.legal(b.x,b.y,myColor)&&game.charges[myColor]>0;
+        ctx.beginPath();ctx.arc(s.sx,s.sy,r,0,Math.PI*2);
+        ctx.strokeStyle=legal?'#22c55e':'#dc2626';ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+        ctx.fillStyle=legal?'rgba(34,197,94,.2)':'rgba(220,38,38,.2)';ctx.fill();
+    }
+    function redraw(){ctx.clearRect(0,0,650,650);drawGrid();drawTerritory();drawStones();drawConnections();drawHover();}
+    function updateUI(){
+        const t=game.territory(),rem=game.remain(),min=Math.floor(rem/60),sec=Math.floor(rem%60);
+        document.getElementById('timer').textContent=`${min}:${sec.toString().padStart(2,'0')}`;
+        const ti=document.getElementById('timer');ti.className='timer';if(rem<120)ti.classList.add('danger');else if(rem<300)ti.classList.add('warn');
+        document.getElementById('blackStones').textContent=game.moveCounts.black+' 子';
+        document.getElementById('whiteStones').textContent=game.moveCounts.white+' 子';
+        document.getElementById('blackCD').style.width=(game.cdProgress.black*100)+'%';
+        document.getElementById('whiteCD').style.width=(game.cdProgress.white*100)+'%';
+        document.getElementById('blackCDText').textContent=`次数: ${game.charges.black}/${MAX_CHG}`;
+        document.getElementById('whiteCDText').textContent=`次数: ${game.charges.white}/${MAX_CHG}`;
+        document.getElementById('territoryDisplay').textContent=`黑 ${t.blackArea.toFixed(1)} 白 ${t.whiteArea.toFixed(1)}`;
+        document.getElementById('roomInfo').textContent='房间: '+currentRoom+(isWatch?' (观战)':'');
+    }
+
+    // ==================== 按钮操作 ====================
+    function pointCount(){const t=game.territory();toast(`🏆 黑 ${t.blackArea.toFixed(1)} 目 | 白 ${t.whiteArea.toFixed(1)} 目`,'success');}
+    function resetGame(){
+        game.stones=[];game.moveCounts={black:0,white:0};
+        game.charges={black:MAX_CHG,white:MAX_CHG};
+        game.cdProgress={black:1,white:1};game.startTime=Date.now();game.ended=false;gameOverFlag=false;
+        redraw();updateUI();toast('🔄 棋盘已重置','info');
+    }
+
+    // ==================== 鼠标事件 ====================
+    canvas.addEventListener('mousemove',e=>{
+        const r=canvas.getBoundingClientRect();hover={mx:e.clientX-r.left,my:e.clientY-r.top};
+    });
+    canvas.addEventListener('mouseleave',()=>{hover=null;});
+    canvas.addEventListener('click',e=>{
+        if(gameOverFlag||game.over()){toast('⏰ 游戏已结束，请重新开始','error');return;}
+        if(isWatch){toast('👁️ 观战模式不能落子','error');return;}
+        const r=canvas.getBoundingClientRect(),b=toBd(e.clientX-r.left,e.clientY-r.top);
+        if(game.charges[myColor]<=0){toast('⏳ 没有落子次数，请等待CD恢复','error');return;}
+        if(game.place(b.x,b.y,myColor)){redraw();updateUI();}else{toast('❌ 此处不能落子','error');}
+    });
+
+    // ==================== 主循环 ====================
+    let lastTime=Date.now();
+    function loop(){
+        const now=Date.now(),dt=(now-lastTime)/1000;lastTime=now;
+        game.tick(dt);
+        if(game.over()&&!gameOverFlag){
+            gameOverFlag=true;
+            const t=game.territory();
+            toast(`🏁 游戏结束！黑 ${t.blackArea.toFixed(1)} 白 ${t.whiteArea.toFixed(1)}`,'success');
+        }
+        if(document.getElementById('game-room').style.display==='flex'){redraw();updateUI();}
+        requestAnimationFrame(loop);
+    }
+    lastTime=Date.now();loop();
+
+    console.log('🌍 连续围棋 - 开放大世界');
+    console.log('✅ 大厅就绪');
+    console.log('🎮 13x13 棋盘 · √3连线 · 15秒CD · 15分钟一局');
+    console.log('📋 创建房间 | 加入对战 | 观战 | 本地双人对弈');
+    </script>
+</body>
+</html>
